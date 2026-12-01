@@ -50,6 +50,23 @@ class ProjectModelsTest {
     }
 
     @Test
+    fun pedestrianNetworkModelsKeepExplicitDirectionAndCrossingGate() {
+        val edge = PedestrianNetworkEdge(
+            fromNodeId = "sidewalk-a", toNodeId = "sidewalk-b",
+            lengthMeters = 18.0, bidirectional = false,
+            crossingIntersectionId = "junction", crossingId = "zebra-1"
+        )
+        val demand = PedestrianOdDemand(
+            originNodeId = "sidewalk-a", destinationNodeId = "sidewalk-b",
+            pedestriansPerHour = 450.0
+        )
+        assertTrue(!edge.bidirectional)
+        assertEquals("zebra-1", edge.crossingId)
+        assertEquals(450.0, demand.pedestriansPerHour, 0.0)
+        assertEquals(1.2, demand.walkingSpeedMetersPerSecond, 0.0)
+    }
+
+    @Test
     fun laneDefaultsToThroughMovement() {
         val lane = Lane(index = 1)
         assertTrue(lane.allowedMovements.contains(MovementKind.THROUGH))
