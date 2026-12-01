@@ -95,19 +95,19 @@ object NetworkPedestrianSimulationEngine {
         val nodes = network.pedestrianNodes.associateBy { it.id }
         val intersections = network.intersections.associateBy { it.id }
         val edges = network.pedestrianEdges
-        edges.forEach { edge ->
-            require(edge.fromNodeId in nodes && edge.toNodeId in nodes) {
-                "Пешеходный участок «${edge.id}» ссылается на отсутствующий узел."
-            }
-            if (edge.crossingId != null) {
+        val validEdges = edges.filter { edge ->
+            val nodesValid = edge.fromNodeId in nodes && edge.toNodeId in nodes
+            if (!nodesValid) diagnostics += "Пешеходный участок «${edge.id}» отключён: отсутствует один из узлов."
+            val crossingValid = if (edge.crossingId == null) true else {
                 val intersection = intersections[edge.crossingIntersectionId]
-                require(intersection != null && intersection.pedestrianCrossings.any { it.id == edge.crossingId }) {
-                    "Пешеходный участок «${edge.id}» ссылается на отсутствующий переход или перекрёсток."
-                }
+                val valid = intersection != null && intersection.pedestrianCrossings.any { it.id == edge.crossingId }
+                if (!valid) diagnostics += "Пешеходный участок «${edge.id}» отключён: связанный переход или перекрёсток удалён."
+                valid
             }
+            nodesValid && crossingValid
         }
         val adjacency = mutableMapOf<String, MutableList<Arc>>()
-        edges.forEach { edge ->
+        validEdges.forEach { edge ->
             adjacency.getOrPut(edge.fromNodeId) { mutableListOf() } += Arc(edge, edge.fromNodeId, edge.toNodeId)
             if (edge.bidirectional) {
                 adjacency.getOrPut(edge.toNodeId) { mutableListOf() } += Arc(edge, edge.toNodeId, edge.fromNodeId)
@@ -156,7 +156,7 @@ object NetworkPedestrianSimulationEngine {
         }
         val timingReports = intersections.mapValues { (_, intersection) -> SignalPlanTimingAnalyzer.analyze(intersection) }
         val validCrossingWindows = mutableMapOf<Pair<String, String>, List<SignalPhaseWindow>>()
-        edges.filter { it.crossingId != null }.forEach { edge ->
+        validEdges.filter { it.crossingId != null }.forEach { edge ->
             val intersectionId = edge.crossingIntersectionId!!
             val crossingId = edge.crossingId!!
             val intersection = intersections.getValue(intersectionId)
