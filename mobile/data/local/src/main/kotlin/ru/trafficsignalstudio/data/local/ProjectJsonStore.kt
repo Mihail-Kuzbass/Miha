@@ -22,6 +22,9 @@ import ru.trafficsignalstudio.model.SignalPlan
 import ru.trafficsignalstudio.model.RoadJunctionNode
 import ru.trafficsignalstudio.model.SafetyIsland
 import ru.trafficsignalstudio.model.PedestrianCrossing
+import ru.trafficsignalstudio.model.PedestrianNetworkNode
+import ru.trafficsignalstudio.model.PedestrianNetworkEdge
+import ru.trafficsignalstudio.model.PedestrianOdDemand
 import java.io.File
 
 class ProjectJsonStore(context: Context) {
@@ -194,6 +197,33 @@ class ProjectJsonStore(context: Context) {
                             put(JSONObject().put("x", point.xMeters).put("y", point.yMeters))
                         }
                     })
+                })
+            }
+        }).put("pedestrianNodes", JSONArray().apply {
+            project.network.pedestrianNodes.forEach { node ->
+                put(JSONObject().apply {
+                    put("id", node.id); put("name", node.name)
+                    put("x", node.point.xMeters); put("y", node.point.yMeters)
+                })
+            }
+        }).put("pedestrianEdges", JSONArray().apply {
+            project.network.pedestrianEdges.forEach { edge ->
+                put(JSONObject().apply {
+                    put("id", edge.id); put("fromNodeId", edge.fromNodeId); put("toNodeId", edge.toNodeId)
+                    put("lengthMeters", edge.lengthMeters); put("widthMeters", edge.widthMeters)
+                    put("walkingSpeedMetersPerSecond", edge.walkingSpeedMetersPerSecond)
+                    put("bidirectional", edge.bidirectional)
+                    put("crossingIntersectionId", edge.crossingIntersectionId)
+                    put("crossingId", edge.crossingId)
+                })
+            }
+        }).put("pedestrianDemands", JSONArray().apply {
+            project.network.pedestrianDemands.forEach { demand ->
+                put(JSONObject().apply {
+                    put("id", demand.id); put("originNodeId", demand.originNodeId)
+                    put("destinationNodeId", demand.destinationNodeId)
+                    put("pedestriansPerHour", demand.pedestriansPerHour)
+                    put("walkingSpeedMetersPerSecond", demand.walkingSpeedMetersPerSecond)
                 })
             }
         }).put("coordination", JSONObject().apply {
@@ -400,6 +430,43 @@ class ProjectJsonStore(context: Context) {
                 )
             }.getOrNull()
         }
+        val pedestrianNodesJson = networkJson.optJSONArray("pedestrianNodes") ?: JSONArray()
+        val pedestrianNodes = (0 until pedestrianNodesJson.length()).mapNotNull { index ->
+            val node = pedestrianNodesJson.optJSONObject(index) ?: return@mapNotNull null
+            runCatching {
+                PedestrianNetworkNode(
+                    id = node.optString("id"), name = node.optString("name", "Пешеходный узел"),
+                    point = Point2D(node.optDouble("x"), node.optDouble("y"))
+                )
+            }.getOrNull()
+        }
+        val pedestrianEdgesJson = networkJson.optJSONArray("pedestrianEdges") ?: JSONArray()
+        val pedestrianEdges = (0 until pedestrianEdgesJson.length()).mapNotNull { index ->
+            val edge = pedestrianEdgesJson.optJSONObject(index) ?: return@mapNotNull null
+            runCatching {
+                PedestrianNetworkEdge(
+                    id = edge.optString("id"), fromNodeId = edge.getString("fromNodeId"),
+                    toNodeId = edge.getString("toNodeId"), lengthMeters = edge.optDouble("lengthMeters", 10.0),
+                    widthMeters = edge.optDouble("widthMeters", 2.0).coerceIn(0.5, 20.0),
+                    walkingSpeedMetersPerSecond = edge.optDouble("walkingSpeedMetersPerSecond", 1.2).coerceIn(0.5, 2.5),
+                    bidirectional = edge.optBoolean("bidirectional", true),
+                    crossingIntersectionId = edge.optString("crossingIntersectionId").takeIf { it.isNotBlank() && it != "null" },
+                    crossingId = edge.optString("crossingId").takeIf { it.isNotBlank() && it != "null" }
+                )
+            }.getOrNull()
+        }
+        val pedestrianDemandsJson = networkJson.optJSONArray("pedestrianDemands") ?: JSONArray()
+        val pedestrianDemands = (0 until pedestrianDemandsJson.length()).mapNotNull { index ->
+            val demand = pedestrianDemandsJson.optJSONObject(index) ?: return@mapNotNull null
+            runCatching {
+                PedestrianOdDemand(
+                    id = demand.optString("id"), originNodeId = demand.getString("originNodeId"),
+                    destinationNodeId = demand.getString("destinationNodeId"),
+                    pedestriansPerHour = demand.optDouble("pedestriansPerHour", 0.0).coerceIn(0.0, 20000.0),
+                    walkingSpeedMetersPerSecond = demand.optDouble("walkingSpeedMetersPerSecond", 1.2).coerceIn(0.5, 2.5)
+                )
+            }.getOrNull()
+        }
         val coordinationJson = networkJson.optJSONObject("coordination") ?: JSONObject()
         val offsetsJson = coordinationJson.optJSONObject("offsetsSeconds") ?: JSONObject()
         val offsets = offsetsJson.keys().asSequence().mapNotNull { key ->
@@ -421,7 +488,7 @@ class ProjectJsonStore(context: Context) {
             name = json.optString("name", "Проект"),
             createdAtEpochMs = json.optLong("createdAtEpochMs"),
             updatedAtEpochMs = json.optLong("updatedAtEpochMs"),
-            network = RoadNetwork(intersections, trafficLinks, coordination)
+            network = RoadNetwork(intersections, trafficLinks, coordination, pedestrianNodes, pedestrianEdges, pedestrianDemands)
         )
     }
 }
