@@ -64,6 +64,9 @@ class NetworkPedestrianSimulationEngineTest {
             snapshot.pedestrians.any { it.routeEdgeIds == listOf("sidewalk-a", "crossing-edge", "sidewalk-b") }
         })
         assertEquals(false, result.demandMetrics.single().unreachable)
+        val individualSpeeds = result.snapshots.flatMap { it.pedestrians }
+            .map { it.speedMetersPerSecond }.distinct()
+        assertTrue("У отдельных пешеходов должны различаться скорости.", individualSpeeds.size > 1)
     }
 
     @Test
