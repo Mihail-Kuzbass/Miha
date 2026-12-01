@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
@@ -43,6 +44,8 @@ fun NetworkPedestrianEditorDialog(
     var toNode by remember(network.pedestrianNodes) { mutableStateOf(network.pedestrianNodes.getOrNull(1)?.id.orEmpty()) }
     var edgeLength by remember { mutableStateOf("25") }
     var edgeWidth by remember { mutableStateOf("2.0") }
+    var edgeSpeed by remember { mutableStateOf("1.2") }
+    var bidirectional by remember { mutableStateOf(true) }
     var crossingKey by remember { mutableStateOf("") }
     var origin by remember(network.pedestrianNodes) { mutableStateOf(network.pedestrianNodes.firstOrNull()?.id.orEmpty()) }
     var destination by remember(network.pedestrianNodes) { mutableStateOf(network.pedestrianNodes.getOrNull(1)?.id.orEmpty()) }
@@ -104,19 +107,26 @@ fun NetworkPedestrianEditorDialog(
                     OutlinedTextField(edgeWidth, { edgeWidth = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                         label = { Text("Ширина, м") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
+                OutlinedTextField(edgeSpeed, { edgeSpeed = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                    label = { Text("Ограничение скорости ходьбы, м/с") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Двустороннее движение")
+                    Switch(checked = bidirectional, onCheckedChange = { bidirectional = it })
+                }
                 PedestrianDropdown("Тип участка / регулируемый переход", listOf(PedestrianChoice("", "Тротуар / дорожка")) + crossingOptions,
                     crossingKey) { crossingKey = it }
                 OutlinedButton(onClick = {
                     val length = edgeLength.replace(',', '.').toDoubleOrNull()
                     val width = edgeWidth.replace(',', '.').toDoubleOrNull()
+                    val speed = edgeSpeed.replace(',', '.').toDoubleOrNull()
                     val crossing = crossingKey.split('|')
                     val isCrossing = crossingKey.isNotBlank() && crossing.size == 2
                     if (fromNode.isNotBlank() && toNode.isNotBlank() && fromNode != toNode &&
                         length != null && length in 0.5..100000.0 && width != null && width in 0.5..20.0 &&
-                        network.pedestrianNodes.any { it.id == fromNode } && network.pedestrianNodes.any { it.id == toNode }) {
+                        speed != null && speed in 0.5..2.5 && network.pedestrianNodes.any { it.id == fromNode } && network.pedestrianNodes.any { it.id == toNode }) {
                         val edge = PedestrianNetworkEdge(
                             fromNodeId = fromNode, toNodeId = toNode, lengthMeters = length,
-                            widthMeters = width, bidirectional = true,
+                            widthMeters = width, walkingSpeedMetersPerSecond = speed, bidirectional = bidirectional,
                             crossingIntersectionId = if (isCrossing) crossing[0] else null,
                             crossingId = if (isCrossing) crossing[1] else null
                         )
@@ -130,7 +140,7 @@ fun NetworkPedestrianEditorDialog(
                     val from = network.pedestrianNodes.firstOrNull { it.id == edge.fromNodeId }?.name ?: "?"
                     val to = network.pedestrianNodes.firstOrNull { it.id == edge.toNodeId }?.name ?: "?"
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("$from ↔ $to · ${edge.lengthMeters.toInt()} м" +
+                        Text("$from ${if (edge.bidirectional) "↔" else "→"} $to · ${edge.lengthMeters.toInt()} м" +
                             if (edge.crossingId == null) " · тротуар" else " · регулируемый переход",
                             modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
