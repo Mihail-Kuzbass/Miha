@@ -61,7 +61,7 @@ object NetworkPedestrianSimulationEngine {
         val arrivalTime: Double,
         var edgeIndex: Int = 0,
         var position: Double = 0.0,
-        var waiting: Boolean = false,
+        var waiting: Boolean = true,
         var waitingSeconds: Double = 0.0
     )
     private data class DemandState(
@@ -236,6 +236,7 @@ object NetworkPedestrianSimulationEngine {
                     if (agent.position >= edge.lengthMeters) {
                         agent.edgeIndex++
                         agent.position = 0.0
+                        agent.waiting = agent.edgeIndex < agent.route.size
                         if (agent.edgeIndex >= agent.route.size) {
                             val state = demandStates.first { it.demand.id == agent.demandId }
                             state.completed++
