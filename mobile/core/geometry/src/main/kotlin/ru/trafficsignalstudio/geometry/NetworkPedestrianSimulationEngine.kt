@@ -17,6 +17,8 @@ data class NetworkPedestrianState(
     val id: Long,
     val demandId: String,
     val edgeId: String,
+    val fromNodeId: String,
+    val toNodeId: String,
     val positionMeters: Double,
     val progress: Double,
     val waiting: Boolean,
@@ -248,7 +250,7 @@ object NetworkPedestrianSimulationEngine {
                 }
             }
             agents.removeAll { it.edgeIndex >= it.route.size }
-            val waiting = agents.count { it.waiting }
+            val waiting = agents.count { it.waiting && it.route[it.edgeIndex].edge.crossingId != null }
             maximumQueue = max(maximumQueue, waiting)
             if (time + 1e-9 >= nextSnapshot || time >= durationSeconds - 1e-9) {
                 val states = agents.map { agent ->
@@ -257,6 +259,8 @@ object NetworkPedestrianSimulationEngine {
                         id = agent.id,
                         demandId = agent.demandId,
                         edgeId = arc.edge.id,
+                        fromNodeId = arc.from,
+                        toNodeId = arc.to,
                         positionMeters = agent.position,
                         progress = (agent.position / arc.edge.lengthMeters).coerceIn(0.0, 1.0),
                         waiting = agent.waiting,
@@ -270,11 +274,11 @@ object NetworkPedestrianSimulationEngine {
         }
 
         demandStates.forEach { state ->
-            state.waitingAtEnd = agents.count { it.demandId == state.demand.id }
+            state.waitingAtEnd = agents.count { it.demandId == state.demand.id && it.waiting }
         }
         val generated = demandStates.sumOf { it.generated }
         val completed = demandStates.sumOf { it.completed }
-        val totalWait = demandStates.sumOf { it.waitTimeSum }
+        val totalWait = demandStates.sumOf { it.waitTimeSum } + agents.sumOf { it.waitingSeconds }
         val totalTravel = demandStates.sumOf { it.travelTimeSum }
         val metrics = demandStates.map { state ->
             PedestrianOdMetric(
@@ -283,14 +287,14 @@ object NetworkPedestrianSimulationEngine {
                 completed = state.completed,
                 waitingAtEnd = state.waitingAtEnd,
                 averageTravelTimeSeconds = if (state.completed == 0) 0.0 else state.travelTimeSum / state.completed,
-                averageWaitingSeconds = if (state.completed == 0) 0.0 else state.waitTimeSum / state.completed,
+                averageWaitingSeconds = if (state.generated == 0) 0.0 else (state.waitTimeSum + agents.filter { it.demandId == state.demand.id }.sumOf { it.waitingSeconds }) / state.generated,
                 unreachable = state.route == null
             )
         }
         return NetworkPedestrianSimulationResult(
-            durationSeconds, generated, completed, agents.size, maximumQueue,
+            durationSeconds, generated, completed, agents.count { it.waiting }, maximumQueue,
             if (completed == 0) 0.0 else totalTravel / completed,
-            if (completed == 0) 0.0 else totalWait / completed,
+            if (generated == 0) 0.0 else totalWait / generated,
             snapshots, metrics, diagnostics.distinct()
         )
     }
