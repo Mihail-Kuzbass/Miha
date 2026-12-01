@@ -10,7 +10,8 @@ data class NetworkPedestrianSnapshot(
     val timeSeconds: Double,
     val pedestrians: List<NetworkPedestrianState>,
     val waitingAtCrossings: Int,
-    val completedTrips: Int
+    val completedTrips: Int,
+    val totalActivePedestrians: Int = pedestrians.size
 )
 
 data class NetworkPedestrianState(
@@ -272,7 +273,7 @@ object NetworkPedestrianSimulationEngine {
                         routeEdgeIds = agent.route.map { it.edge.id }
                     )
                 }
-                snapshots += NetworkPedestrianSnapshot(time, states.take(5000), waiting, totalCompleted)
+                snapshots += NetworkPedestrianSnapshot(time, states.take(500), waiting, totalCompleted, states.size)
                 nextSnapshot += 1.0
             }
             time += step
