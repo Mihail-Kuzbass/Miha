@@ -474,7 +474,7 @@ fun NetworkTrafficSimulationScreen(
             )
             pedestrianResult?.let { pedestrian ->
                 Text("Пешеходная микросимуляция сети", style = MaterialTheme.typography.titleLarge)
-                Text("Сгенерировано: ${pedestrian.totalGenerated} · завершили маршрут: ${pedestrian.totalCompleted} · в сети осталось: ${pedestrian.totalWaitingAtEnd}")
+                Text("Сгенерировано: ${pedestrian.totalGenerated} · завершили маршрут: ${pedestrian.totalCompleted} · ожидают: ${pedestrian.totalWaitingAtEnd}")
                 Text("Максимальная очередь у переходов: ${pedestrian.maximumWaitingAtCrossings} чел. · среднее время пути: %.1f с · среднее ожидание: %.1f с".format(
                     pedestrian.averageTravelTimeSeconds, pedestrian.averageWaitingSeconds))
                 NetworkPedestrianOverviewCanvas(
@@ -1029,8 +1029,8 @@ private fun NetworkPedestrianOverviewCanvas(
         }
         pedestrians.forEach { pedestrian ->
             val edge = edges.firstOrNull { it.id == pedestrian.edgeId } ?: return@forEach
-            val a = point(edge.fromNodeId)
-            val b = point(edge.toNodeId)
+            val a = point(pedestrian.fromNodeId)
+            val b = point(pedestrian.toNodeId)
             val p = Offset(a.x + (b.x - a.x) * pedestrian.progress.toFloat(),
                 a.y + (b.y - a.y) * pedestrian.progress.toFloat())
             drawCircle(if (pedestrian.waiting) Color(0xFFFFC107) else Color(0xFF66BB6A),
