@@ -51,6 +51,8 @@ import ru.trafficsignalstudio.geometry.ManualCrashEvent
 import ru.trafficsignalstudio.geometry.MovementTrafficDemand
 import ru.trafficsignalstudio.geometry.NetworkCoordinationCalculator
 import ru.trafficsignalstudio.geometry.NetworkLinkTrafficModel
+import ru.trafficsignalstudio.geometry.NetworkPedestrianSimulationEngine
+import ru.trafficsignalstudio.geometry.NetworkPedestrianSimulationResult
 import ru.trafficsignalstudio.geometry.NetworkTrafficNetworkSolver
 import ru.trafficsignalstudio.geometry.SignalPlanTimingAnalyzer
 import ru.trafficsignalstudio.geometry.TrafficSimulationDemand
@@ -75,7 +77,8 @@ private data class NetworkSimulationOutput(
     val linkMetrics: List<NetworkLinkTrafficModel.LinkMetrics>,
     val vehicleSchedules: List<NetworkLinkTrafficModel.VehicleSchedule>,
     val propagationIterations: Int,
-    val converged: Boolean
+    val converged: Boolean,
+    val pedestrianResult: NetworkPedestrianSimulationResult
 )
 
 @Composable
@@ -101,11 +104,13 @@ fun NetworkTrafficSimulationScreen(
     var linkVehicleSchedules by remember(project.id) { mutableStateOf<List<NetworkLinkTrafficModel.VehicleSchedule>>(emptyList()) }
     var networkPropagationIterations by remember(project.id) { mutableStateOf(0) }
     var networkPropagationConverged by remember(project.id) { mutableStateOf(true) }
+    var pedestrianResult by remember(project.id) { mutableStateOf<NetworkPedestrianSimulationResult?>(null) }
     var isSimulating by remember { mutableStateOf(false) }
     var selectedSnapshotIndex by remember { mutableStateOf(0) }
     var isPlaying by remember { mutableStateOf(false) }
     var inputError by remember { mutableStateOf<String?>(null) }
     var showLinkDialog by remember { mutableStateOf(false) }
+    var showPedestrianDialog by remember { mutableStateOf(false) }
     var showCoordinationDialog by remember { mutableStateOf(false) }
     var crashMode by remember(project.id) { mutableStateOf(CrashSimulationMode.REALISTIC) }
     var manualCrashTime by remember(project.id) { mutableStateOf("300") }
@@ -150,6 +155,9 @@ fun NetworkTrafficSimulationScreen(
                 enabled = intersections.size > 1 && intersections.any { it.laneConnections.isNotEmpty() }) {
                 Text("Связать потоки")
             }
+        }
+        OutlinedButton(onClick = { showPedestrianDialog = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Пешеходный граф и потоки · узлов: ${network.pedestrianNodes.size}, участков: ${network.pedestrianEdges.size}, OD: ${network.pedestrianDemands.size}")
         }
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -418,12 +426,18 @@ fun NetworkTrafficSimulationScreen(
                                     result.copy(diagnostics = result.diagnostics +
                                         "Сетевая передача достигла предела ${networkRun.propagationIterations} итераций до полного установления потоков в замкнутом контуре.")
                                 }
+                            val pedestrianRun = NetworkPedestrianSimulationEngine.run(
+                                network = network,
+                                durationSeconds = durationMinutes * 60,
+                                signalOffsetsSeconds = if (coordinationUsable) coordinationReport.offsetsSeconds else emptyMap()
+                            )
                             NetworkSimulationOutput(
                                 nodeResults = nodeResults,
                                 linkMetrics = networkRun.linkMetrics,
                                 vehicleSchedules = networkRun.vehicleSchedules,
                                 propagationIterations = networkRun.propagationIterations,
-                                converged = networkRun.converged
+                                converged = networkRun.converged,
+                                pedestrianResult = pedestrianRun
                             )
                         }
                         results = computed.nodeResults
@@ -431,6 +445,7 @@ fun NetworkTrafficSimulationScreen(
                         linkVehicleSchedules = computed.vehicleSchedules
                         networkPropagationIterations = computed.propagationIterations
                         networkPropagationConverged = computed.converged
+                        pedestrianResult = computed.pedestrianResult
                         selectedSnapshotIndex = 0
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -457,6 +472,27 @@ fun NetworkTrafficSimulationScreen(
             val activeLinkVehicles = NetworkLinkTrafficModel.vehiclesAt(
                 linkVehicleSchedules, networkModelTimeSeconds
             )
+            pedestrianResult?.let { pedestrian ->
+                Text("Пешеходная микросимуляция сети", style = MaterialTheme.typography.titleLarge)
+                Text("Сгенерировано: ${pedestrian.totalGenerated} · завершили маршрут: ${pedestrian.totalCompleted} · в сети осталось: ${pedestrian.totalWaitingAtEnd}")
+                Text("Максимальная очередь у переходов: ${pedestrian.maximumWaitingAtCrossings} чел. · среднее время пути: %.1f с · среднее ожидание: %.1f с".format(
+                    pedestrian.averageTravelTimeSeconds, pedestrian.averageWaitingSeconds))
+                NetworkPedestrianOverviewCanvas(
+                    network,
+                    pedestrian.snapshots.getOrNull(selectedSnapshotIndex)?.pedestrians.orEmpty()
+                )
+                pedestrian.demandMetrics.forEach { metric ->
+                    val demand = network.pedestrianDemands.firstOrNull { it.id == metric.demandId }
+                    val from = network.pedestrianNodes.firstOrNull { it.id == demand?.originNodeId }?.name ?: "?"
+                    val to = network.pedestrianNodes.firstOrNull { it.id == demand?.destinationNodeId }?.name ?: "?"
+                    Text("$from → $to · ${metric.generated} чел. · завершено ${metric.completed} · ожидание ${metric.waitingAtEnd}" +
+                        if (metric.unreachable) " · маршрут недоступен" else "",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                pedestrian.diagnostics.forEach { diagnostic ->
+                    Text("• $diagnostic", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Text("Итоги по узлам", style = MaterialTheme.typography.titleLarge)
             intersections.forEach { node ->
                 val result = results[node.id] ?: return@forEach
@@ -499,6 +535,17 @@ fun NetworkTrafficSimulationScreen(
         }
     }
 
+    if (showPedestrianDialog) {
+        NetworkPedestrianEditorDialog(
+            network = network,
+            onDismiss = { showPedestrianDialog = false },
+            onNetworkChange = { updated ->
+                onProjectChange(project.copy(updatedAtEpochMs = System.currentTimeMillis(), network = updated))
+                results = emptyMap()
+                pedestrianResult = null
+            }
+        )
+    }
     if (showLinkDialog) {
         NetworkLinkDialog(
             intersections = intersections,
@@ -947,6 +994,53 @@ private fun NetworkDropdown(
                     onClick = { expanded = false; onSelect(option.id) }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun NetworkPedestrianOverviewCanvas(
+    network: RoadNetwork,
+    pedestrians: List<ru.trafficsignalstudio.geometry.NetworkPedestrianState>
+) {
+    val nodes = network.pedestrianNodes
+    val edges = network.pedestrianEdges
+    Canvas(modifier = Modifier.fillMaxWidth().height(220.dp).background(Color(0xFF263238))) {
+        if (nodes.isEmpty()) return@Canvas
+        val minX = nodes.minOf { it.point.xMeters }
+        val maxX = nodes.maxOf { it.point.xMeters }
+        val minY = nodes.minOf { it.point.yMeters }
+        val maxY = nodes.maxOf { it.point.yMeters }
+        val worldWidth = (maxX - minX).coerceAtLeast(1.0)
+        val worldHeight = (maxY - minY).coerceAtLeast(1.0)
+        val scale = min((size.width - 48f) / worldWidth.toFloat(), (size.height - 48f) / worldHeight.toFloat())
+        val offsetX = (size.width - worldWidth.toFloat() * scale) / 2f
+        val offsetY = (size.height - worldHeight.toFloat() * scale) / 2f
+        fun point(nodeId: String): Offset {
+            val node = nodes.first { it.id == nodeId }
+            return Offset(offsetX + ((node.point.xMeters - minX).toFloat() * scale),
+                size.height - offsetY - ((node.point.yMeters - minY).toFloat() * scale))
+        }
+        edges.forEach { edge ->
+            val a = point(edge.fromNodeId)
+            val b = point(edge.toNodeId)
+            drawLine(if (edge.crossingId == null) Color(0xFF90A4AE) else Color(0xFFFFB300),
+                a, b, strokeWidth = if (edge.crossingId == null) 5f else 8f)
+        }
+        pedestrians.forEach { pedestrian ->
+            val edge = edges.firstOrNull { it.id == pedestrian.edgeId } ?: return@forEach
+            val a = point(edge.fromNodeId)
+            val b = point(edge.toNodeId)
+            val p = Offset(a.x + (b.x - a.x) * pedestrian.progress.toFloat(),
+                a.y + (b.y - a.y) * pedestrian.progress.toFloat())
+            drawCircle(if (pedestrian.waiting) Color(0xFFFFC107) else Color(0xFF66BB6A),
+                radius = 5f, center = p)
+        }
+        nodes.forEach { node ->
+            val p = point(node.id)
+            drawCircle(Color.White, radius = 4f, center = p)
+            drawContext.canvas.nativeCanvas.drawText(node.name.take(16), p.x + 5f, p.y - 6f,
+                AndroidPaint().apply { color = android.graphics.Color.WHITE; textSize = 10f })
         }
     }
 }
