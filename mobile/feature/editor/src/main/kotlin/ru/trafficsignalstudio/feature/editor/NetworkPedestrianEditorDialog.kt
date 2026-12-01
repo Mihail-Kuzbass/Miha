@@ -50,6 +50,7 @@ fun NetworkPedestrianEditorDialog(
     var origin by remember(network.pedestrianNodes) { mutableStateOf(network.pedestrianNodes.firstOrNull()?.id.orEmpty()) }
     var destination by remember(network.pedestrianNodes) { mutableStateOf(network.pedestrianNodes.getOrNull(1)?.id.orEmpty()) }
     var flow by remember { mutableStateOf("300") }
+    var demandSpeed by remember { mutableStateOf("1.2") }
     var error by remember { mutableStateOf<String?>(null) }
     val crossingOptions = network.intersections.flatMap { intersection ->
         intersection.pedestrianCrossings.map { crossing ->
@@ -154,13 +155,17 @@ fun NetworkPedestrianEditorDialog(
                 PedestrianDropdown("Куда", network.pedestrianNodes.filter { it.id != origin }.map { PedestrianChoice(it.id, it.name) }, destination) { destination = it }
                 OutlinedTextField(flow, { flow = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                     label = { Text("Интенсивность, чел./ч") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(demandSpeed, { demandSpeed = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                    label = { Text("Средняя скорость группы, м/с") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedButton(onClick = {
                     val value = flow.replace(',', '.').toDoubleOrNull()
+                    val speed = demandSpeed.replace(',', '.').toDoubleOrNull()
                     if (origin.isNotBlank() && destination.isNotBlank() && origin != destination &&
-                        value != null && value in 0.0..20000.0 &&
+                        value != null && value in 0.0..20000.0 && speed != null && speed in 0.5..2.5 &&
                         network.pedestrianEdges.isNotEmpty()) {
                         onNetworkChange(network.copy(pedestrianDemands = network.pedestrianDemands +
-                            PedestrianOdDemand(originNodeId = origin, destinationNodeId = destination, pedestriansPerHour = value)))
+                            PedestrianOdDemand(originNodeId = origin, destinationNodeId = destination, pedestriansPerHour = value,
+                                walkingSpeedMetersPerSecond = speed)))
                         error = null
                     } else error = "Для потока выберите разные узлы, интенсивность и создайте связные участки."
                 }, enabled = network.pedestrianNodes.size >= 2, modifier = Modifier.fillMaxWidth()) {
