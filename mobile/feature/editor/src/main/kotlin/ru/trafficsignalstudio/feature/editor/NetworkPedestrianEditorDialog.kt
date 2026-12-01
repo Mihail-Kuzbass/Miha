@@ -115,7 +115,18 @@ fun NetworkPedestrianEditorDialog(
                     Switch(checked = bidirectional, onCheckedChange = { bidirectional = it })
                 }
                 PedestrianDropdown("Тип участка / регулируемый переход", listOf(PedestrianChoice("", "Тротуар / дорожка")) + crossingOptions,
-                    crossingKey) { crossingKey = it }
+                    crossingKey) {
+                    crossingKey = it
+                    val ids = it.split('|')
+                    if (ids.size == 2) {
+                        val crossing = network.intersections.firstOrNull { node -> node.id == ids[0] }
+                            ?.pedestrianCrossings?.firstOrNull { crosswalk -> crosswalk.id == ids[1] }
+                        if (crossing != null) {
+                            edgeLength = "%.1f".format(java.util.Locale.US, crossing.crossingLengthMeters)
+                            edgeWidth = "%.1f".format(java.util.Locale.US, crossing.widthMeters)
+                        }
+                    }
+                }
                 OutlinedButton(onClick = {
                     val length = edgeLength.replace(',', '.').toDoubleOrNull()
                     val width = edgeWidth.replace(',', '.').toDoubleOrNull()
