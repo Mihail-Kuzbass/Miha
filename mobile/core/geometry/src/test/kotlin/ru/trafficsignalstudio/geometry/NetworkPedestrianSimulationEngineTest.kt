@@ -91,6 +91,14 @@ class NetworkPedestrianSimulationEngineTest {
     }
 
     @Test
+    fun staleCrossingReferenceIsSkippedWithDiagnostic() {
+        val network = fixture().copy(intersections = emptyList())
+        val result = NetworkPedestrianSimulationEngine.run(network, durationSeconds = 60)
+        assertEquals(0, result.totalGenerated)
+        assertTrue(result.diagnostics.any { it.contains("переход или перекрёсток удалён") })
+    }
+
+    @Test
     fun oneWayEdgesAreRespectedByRouteFinder() {
         val network = fixture().copy(
             pedestrianEdges = fixture().pedestrianEdges.map {
