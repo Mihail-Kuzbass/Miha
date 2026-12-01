@@ -477,9 +477,12 @@ fun NetworkTrafficSimulationScreen(
                 Text("Сгенерировано: ${pedestrian.totalGenerated} · завершили маршрут: ${pedestrian.totalCompleted} · ожидают: ${pedestrian.totalWaitingAtEnd}")
                 Text("Максимальная очередь у переходов: ${pedestrian.maximumWaitingAtCrossings} чел. · среднее время пути: %.1f с · среднее ожидание: %.1f с".format(
                     pedestrian.averageTravelTimeSeconds, pedestrian.averageWaitingSeconds))
+                val pedestrianFrame = pedestrian.snapshots.getOrNull(selectedSnapshotIndex)
+                Text("На маршрутах в этот момент: ${pedestrianFrame?.totalActivePedestrians ?: 0} чел. · на схеме отображается до 500 агентов",
+                    style = MaterialTheme.typography.bodySmall)
                 NetworkPedestrianOverviewCanvas(
                     network,
-                    pedestrian.snapshots.getOrNull(selectedSnapshotIndex)?.pedestrians.orEmpty()
+                    pedestrianFrame?.pedestrians.orEmpty()
                 )
                 pedestrian.demandMetrics.forEach { metric ->
                     val demand = network.pedestrianDemands.firstOrNull { it.id == metric.demandId }
