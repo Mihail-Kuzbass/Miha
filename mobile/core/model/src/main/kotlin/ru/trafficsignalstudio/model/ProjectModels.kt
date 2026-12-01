@@ -217,10 +217,64 @@ data class NetworkCoordinationSettings(
     }
 }
 
+/** A node on the pedestrian graph (sidewalk junction, entrance, stop, or crossing endpoint). */
+data class PedestrianNetworkNode(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val point: Point2D
+) {
+    init {
+        require(name.isNotBlank())
+        require(point.xMeters.isFinite() && point.yMeters.isFinite())
+    }
+}
+
+/**
+ * Directed pedestrian path edge. Set bidirectional=true for an ordinary two-way sidewalk.
+ * A crossing edge references the signalized crossing at its owning intersection.
+ */
+data class PedestrianNetworkEdge(
+    val id: String = UUID.randomUUID().toString(),
+    val fromNodeId: String,
+    val toNodeId: String,
+    val lengthMeters: Double,
+    val widthMeters: Double = 2.0,
+    val walkingSpeedMetersPerSecond: Double = 1.2,
+    val bidirectional: Boolean = true,
+    val crossingIntersectionId: String? = null,
+    val crossingId: String? = null
+) {
+    init {
+        require(fromNodeId.isNotBlank() && toNodeId.isNotBlank() && fromNodeId != toNodeId)
+        require(lengthMeters.isFinite() && lengthMeters in 0.5..100000.0)
+        require(widthMeters.isFinite() && widthMeters in 0.5..20.0)
+        require(walkingSpeedMetersPerSecond.isFinite() && walkingSpeedMetersPerSecond in 0.5..2.5)
+        require((crossingIntersectionId == null) == (crossingId == null))
+    }
+}
+
+/** Origin-destination pedestrian demand, expressed as a directional hourly flow. */
+data class PedestrianOdDemand(
+    val id: String = UUID.randomUUID().toString(),
+    val originNodeId: String,
+    val destinationNodeId: String,
+    val pedestriansPerHour: Double,
+    val walkingSpeedMetersPerSecond: Double = 1.2
+) {
+    init {
+        require(originNodeId.isNotBlank() && destinationNodeId.isNotBlank() && originNodeId != destinationNodeId)
+        require(pedestriansPerHour.isFinite() && pedestriansPerHour in 0.0..20000.0)
+        require(walkingSpeedMetersPerSecond.isFinite() && walkingSpeedMetersPerSecond in 0.5..2.5)
+    }
+}
+
 data class RoadNetwork(
     val intersections: List<Intersection> = emptyList(),
     val trafficLinks: List<NetworkTrafficLink> = emptyList(),
-    val coordination: NetworkCoordinationSettings = NetworkCoordinationSettings()
+    val coordination: NetworkCoordinationSettings = NetworkCoordinationSettings(),
+    val pedestrianNodes: List<PedestrianNetworkNode> = emptyList(),
+    val pedestrianEdges: List<PedestrianNetworkEdge> = emptyList(),
+    val pedestrianDemands: List<PedestrianOdDemand> = emptyList()
 )
 
 data class ProjectDocument(
@@ -232,7 +286,7 @@ data class ProjectDocument(
     val network: RoadNetwork = RoadNetwork()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 12
+        const val CURRENT_SCHEMA_VERSION = 13
 
         fun newProject(name: String): ProjectDocument =
             ProjectDocument(name = name.trim().ifEmpty { "Новый проект" })
