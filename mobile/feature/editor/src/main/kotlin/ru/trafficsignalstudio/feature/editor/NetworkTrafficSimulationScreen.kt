@@ -1007,7 +1007,8 @@ private fun NetworkPedestrianOverviewCanvas(
     pedestrians: List<ru.trafficsignalstudio.geometry.NetworkPedestrianState>
 ) {
     val nodes = network.pedestrianNodes
-    val edges = network.pedestrianEdges
+    val nodeIds = nodes.map { it.id }.toSet()
+    val edges = network.pedestrianEdges.filter { it.fromNodeId in nodeIds && it.toNodeId in nodeIds }
     Canvas(modifier = Modifier.fillMaxWidth().height(220.dp).background(Color(0xFF263238))) {
         if (nodes.isEmpty()) return@Canvas
         val minX = nodes.minOf { it.point.xMeters }
