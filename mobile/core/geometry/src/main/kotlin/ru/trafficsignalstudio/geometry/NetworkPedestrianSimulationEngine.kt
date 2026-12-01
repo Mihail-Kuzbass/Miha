@@ -21,6 +21,7 @@ data class NetworkPedestrianState(
     val toNodeId: String,
     val positionMeters: Double,
     val progress: Double,
+    val speedMetersPerSecond: Double,
     val waiting: Boolean,
     val routeEdgeIds: List<String>
 )
@@ -203,7 +204,10 @@ object NetworkPedestrianSimulationEngine {
                 if (route == null || route.isEmpty()) return@forEach
                 val interval = if (state.demand.pedestriansPerHour > 0.0) 3600.0 / state.demand.pedestriansPerHour else Double.POSITIVE_INFINITY
                 while (state.nextArrival <= time + 1e-9) {
-                    agents += Agent(nextId++, state.demand.id, route, state.demand.walkingSpeedMetersPerSecond, state.nextArrival)
+                    val pedestrianId = nextId++
+                    val speedVariation = 0.85 + (pedestrianId % 7L).toDouble() * 0.05
+                    val individualSpeed = (state.demand.walkingSpeedMetersPerSecond * speedVariation).coerceIn(0.5, 2.5)
+                    agents += Agent(pedestrianId, state.demand.id, route, individualSpeed, state.nextArrival)
                     state.generated++
                     state.nextArrival += interval
                 }
@@ -263,6 +267,7 @@ object NetworkPedestrianSimulationEngine {
                         toNodeId = arc.to,
                         positionMeters = agent.position,
                         progress = (agent.position / arc.edge.lengthMeters).coerceIn(0.0, 1.0),
+                        speedMetersPerSecond = min(agent.speed, arc.edge.walkingSpeedMetersPerSecond),
                         waiting = agent.waiting,
                         routeEdgeIds = agent.route.map { it.edge.id }
                     )
