@@ -61,6 +61,18 @@ private data class PedestrianMapTransform(
     fun world(p: Offset) = Point2D(minX + (p.x - offsetX) / scale, maxY - (p.y - offsetY) / scale)
 }
 
+private fun pedestrianIntersectionCenters(network: RoadNetwork): Map<String, Point2D> {
+    val intersections = network.intersections
+    val actual = intersections.associate { it.id to it.center }
+    if (intersections.size <= 1 || actual.values.distinct().size > 1) return actual
+    // Older projects can have the default (0, 0) centre for every node.
+    // Arrange those intersections in a stable grid so their street geometry remains editable.
+    val columns = ceil(sqrt(intersections.size.toDouble())).toInt().coerceAtLeast(1)
+    return intersections.mapIndexed { index, intersection ->
+        intersection.id to Point2D((index % columns) * 110.0, -(index / columns) * 95.0)
+    }.toMap()
+}
+
 private fun pedestrianMapTransform(network: RoadNetwork, width: Float, height: Float): PedestrianMapTransform {
     val centers = pedestrianIntersectionCenters(network)
     val autoLayout = network.intersections.size > 1 && network.intersections.map { it.center }.distinct().size <= 1
