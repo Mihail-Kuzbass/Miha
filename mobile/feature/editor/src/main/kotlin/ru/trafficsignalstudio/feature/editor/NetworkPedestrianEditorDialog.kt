@@ -219,14 +219,14 @@ fun NetworkPedestrianEditorDialog(network: RoadNetwork, onDismiss: () -> Unit, o
                                     network.intersections.firstOrNull { it.id == link.toIntersectionId }?.center ?: Point2D(0.0, 0.0))
                             }
                             drawPath(path(pts), Color(0xFF546E7A),
-                                style = Stroke((link.laneCount * link.laneWidthMeters * transform.scale).coerceAtLeast(5f)))
+                                style = Stroke((link.laneCount * link.laneWidthMeters * transform.scale).toFloat().coerceAtLeast(5f)))
                         }
                         network.intersections.forEach { intersection ->
                             intersection.roadSegments.forEach { road ->
                                 val pts = road.centerline.map { Point2D(intersection.center.xMeters + it.xMeters,
                                     intersection.center.yMeters + it.yMeters) }
                                 drawPath(path(pts), Color(0xFF455A64),
-                                    style = Stroke((road.widthMeters * transform.scale).coerceAtLeast(5f)))
+                                    style = Stroke((road.widthMeters * transform.scale).toFloat().coerceAtLeast(5f)))
                                 drawPath(path(pts), Color(0xFFB0BEC5), style = Stroke(1f))
                             }
                             intersection.approaches.forEach { approach ->
@@ -260,7 +260,7 @@ fun NetworkPedestrianEditorDialog(network: RoadNetwork, onDismiss: () -> Unit, o
                             drawCircle(color, if (node.id == selectedNodeId) 8f else 6f, p)
                             drawCircle(Color.White, 9f, p, style = Stroke(1f))
                             drawContext.canvas.nativeCanvas.drawText(node.name.take(12), p.x + 8f, p.y - 8f,
-                                AndroidPaint().apply { color = android.graphics.Color.WHITE; textSize = 10f })
+                                AndroidPaint().apply { this.color = android.graphics.Color.WHITE; textSize = 10f })
                         }
                     }
                     Text(when (tool) {
@@ -286,7 +286,7 @@ fun NetworkPedestrianEditorDialog(network: RoadNetwork, onDismiss: () -> Unit, o
                         Switch(checked = bidirectional, onCheckedChange = { bidirectional = it })
                     }
                     PedestrianDropdown("Связать с переходом", listOf(PedestrianChoice("", "Обычный тротуар")) + crossingOptions,
-                        crossingKey) { crossingKey = it }
+                        crossingKey, onSelect = { crossingKey = it })
                 }
                 selectedNode?.let { node ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
