@@ -43,9 +43,11 @@ import ru.trafficsignalstudio.model.PedestrianNetworkNode
 import ru.trafficsignalstudio.model.PedestrianOdDemand
 import ru.trafficsignalstudio.model.Point2D
 import ru.trafficsignalstudio.model.RoadNetwork
+import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 private data class PedestrianChoice(val id: String, val title: String)
 private enum class PedestrianMapTool { ADD_NODE, CONNECT, SELECT }
@@ -60,27 +62,30 @@ private data class PedestrianMapTransform(
 }
 
 private fun pedestrianMapTransform(network: RoadNetwork, width: Float, height: Float): PedestrianMapTransform {
+    val centers = pedestrianIntersectionCenters(network)
+    val autoLayout = network.intersections.size > 1 && network.intersections.map { it.center }.distinct().size <= 1
     val points = mutableListOf<Point2D>()
     network.intersections.forEach { node ->
-        points += node.center
+        val center = centers[node.id] ?: node.center
+        points += center
         node.roadSegments.forEach { road -> road.centerline.forEach { p ->
-            points += Point2D(node.center.xMeters + p.xMeters, node.center.yMeters + p.yMeters)
+            points += Point2D(center.xMeters + p.xMeters, center.yMeters + p.yMeters)
         } }
         node.approaches.forEach { approach ->
             val angle = Math.toRadians(approach.headingDegrees)
-            points += Point2D(node.center.xMeters + kotlin.math.cos(angle) * 35.0,
-                node.center.yMeters + kotlin.math.sin(angle) * 35.0)
+            points += Point2D(center.xMeters + kotlin.math.cos(angle) * 35.0,
+                center.yMeters + kotlin.math.sin(angle) * 35.0)
         }
         node.pedestrianCrossings.forEach { crossing ->
-            points += Point2D(node.center.xMeters + crossing.start.xMeters, node.center.yMeters + crossing.start.yMeters)
-            points += Point2D(node.center.xMeters + crossing.end.xMeters, node.center.yMeters + crossing.end.yMeters)
+            points += Point2D(center.xMeters + crossing.start.xMeters, center.yMeters + crossing.start.yMeters)
+            points += Point2D(center.xMeters + crossing.end.xMeters, center.yMeters + crossing.end.yMeters)
         }
     }
     network.trafficLinks.forEach { link ->
-        if (link.centerline.isNotEmpty()) points += link.centerline
+        if (link.centerline.isNotEmpty() && !autoLayout) points += link.centerline
         else {
-            network.intersections.firstOrNull { it.id == link.fromIntersectionId }?.center?.let(points::add)
-            network.intersections.firstOrNull { it.id == link.toIntersectionId }?.center?.let(points::add)
+            centers[link.fromIntersectionId]?.let(points::add)
+            centers[link.toIntersectionId]?.let(points::add)
         }
     }
     points += network.pedestrianNodes.map { it.point }
@@ -213,36 +218,38 @@ fun NetworkPedestrianEditorDialog(network: RoadNetwork, onDismiss: () -> Unit, o
                                 if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
                             }
                         }
+                        val intersectionCenters = pedestrianIntersectionCenters(network)
+                        val autoLayout = network.intersections.size > 1 && network.intersections.map { it.center }.distinct().size <= 1
                         network.trafficLinks.filter { it.enabled }.forEach { link ->
-                            val pts = link.centerline.ifEmpty {
-                                listOf(network.intersections.firstOrNull { it.id == link.fromIntersectionId }?.center ?: Point2D(0.0, 0.0),
-                                    network.intersections.firstOrNull { it.id == link.toIntersectionId }?.center ?: Point2D(0.0, 0.0))
-                            }
+                            val pts = if (link.centerline.isNotEmpty() && !autoLayout) link.centerline else listOf(
+                                intersectionCenters[link.fromIntersectionId] ?: Point2D(0.0, 0.0),
+                                intersectionCenters[link.toIntersectionId] ?: Point2D(0.0, 0.0))
                             drawPath(path(pts), Color(0xFF546E7A),
                                 style = Stroke((link.laneCount * link.laneWidthMeters * transform.scale).toFloat().coerceAtLeast(5f)))
                         }
                         network.intersections.forEach { intersection ->
+                            val mapCenter = intersectionCenters[intersection.id] ?: intersection.center
                             intersection.roadSegments.forEach { road ->
-                                val pts = road.centerline.map { Point2D(intersection.center.xMeters + it.xMeters,
-                                    intersection.center.yMeters + it.yMeters) }
+                                val pts = road.centerline.map { Point2D(mapCenter.xMeters + it.xMeters,
+                                    mapCenter.yMeters + it.yMeters) }
                                 drawPath(path(pts), Color(0xFF455A64),
                                     style = Stroke((road.widthMeters * transform.scale).toFloat().coerceAtLeast(5f)))
                                 drawPath(path(pts), Color(0xFFB0BEC5), style = Stroke(1f))
                             }
                             intersection.approaches.forEach { approach ->
                                 val a = Math.toRadians(approach.headingDegrees)
-                                val end = Point2D(intersection.center.xMeters + kotlin.math.cos(a) * 35.0,
-                                    intersection.center.yMeters + kotlin.math.sin(a) * 35.0)
-                                drawPath(path(listOf(intersection.center, end)), Color(0xFF455A64),
+                                val end = Point2D(mapCenter.xMeters + kotlin.math.cos(a) * 35.0,
+                                    mapCenter.yMeters + kotlin.math.sin(a) * 35.0)
+                                drawPath(path(listOf(mapCenter, end)), Color(0xFF455A64),
                                     style = Stroke((max(1, approach.lanes.size) * 3.5f * transform.scale).coerceAtLeast(5f)))
                             }
                             intersection.pedestrianCrossings.forEach { crossing ->
                                 drawPath(path(listOf(
-                                    Point2D(intersection.center.xMeters + crossing.start.xMeters, intersection.center.yMeters + crossing.start.yMeters),
-                                    Point2D(intersection.center.xMeters + crossing.end.xMeters, intersection.center.yMeters + crossing.end.yMeters)
+                                    Point2D(mapCenter.xMeters + crossing.start.xMeters, mapCenter.yMeters + crossing.start.yMeters),
+                                    Point2D(mapCenter.xMeters + crossing.end.xMeters, mapCenter.yMeters + crossing.end.yMeters)
                                 )), Color(0xFF80CBC4), style = Stroke(5f))
                             }
-                            val p = transform.map(intersection.center)
+                            val p = transform.map(mapCenter)
                             drawCircle(Color(0xFF90A4AE), 5f, p)
                             drawContext.canvas.nativeCanvas.drawText(intersection.name.take(16), p.x + 7f, p.y - 7f,
                                 AndroidPaint().apply { color = android.graphics.Color.WHITE; textSize = 10f; isFakeBoldText = true })
